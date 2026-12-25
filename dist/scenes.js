@@ -17,7 +17,8 @@ const PAPER = "#fff6df", FONT = '"Grandstander Variable", "Trebuchet MS", sans-s
 /** @type {Record<Side, Animal[]>} */
 const teams = { left: [], right: [] };
 for (const side of /** @type {Side[]} */ (["left", "right"])) for (let i = 0; i < MOST; i++) teams[side].push({ side, i, tug: 0, q: 0, mud: 0, soaked: false, x: 0, y: 0 });
-/** @type {{ text: string, side: Side, slot: number, age: number }[]} */
+/** One name for each move. `x`, `y` and `wide`: its place, found when it is drawn for the first time. @typedef {{ text: string, side: Side, slot: number, age: number, mine: boolean, x: number, y: number, wide: number }} Tag */
+/** @type {Tag[]} */
 let tags = [];
 /** @type {{ x: number, y: number, vx: number, vy: number, r: number, color: string, age: number, life: number, spin: number }[]} */
 let bits = [];
@@ -55,7 +56,7 @@ export function event(f, mine, shown) {
     slot = clamp(list.indexOf(f.who) + from, 0, n - 1);
   }
   if (!shown) heave(f.side, mine, slot);
-  tags = tags.filter((x) => x.side !== f.side || x.slot !== slot); tags.push({ text: f.real ? `${f.who} swapped` : f.who, side: f.side, slot, age: 0 });
+  tags.push({ text: f.real ? `${f.who} swapped` : f.who, side: f.side, slot, age: 0, mine, x: 0, y: 0, wide: 0 });
 }
 /** The first pull of a round: the frog croaks. */
 export const begin = () => { croak = 1; };
@@ -251,7 +252,7 @@ export function draw(g, w, h, top, bot, t, dt, s, calm) {
   const over = s.phase === "over", side = over && (s.won === "left" || s.won === "right") ? s.won : null, loser = side === "left" ? "right" : side === "right" ? "left" : null;
   own = s.yourSide;
   overT = over ? overT + dt : 0;
-  const goal = side ? (side === "left" ? -1.08 : 1.08) : clamp(s.right - s.left, -1, 1), was = pull; pull += (goal - pull) * (1 - Math.exp(-dt * (over ? 9 : 6))); speed = dt ? (pull - was) / dt : 0;
+  const lead = clamp(s.right - s.left, -1, 1), goal = Math.abs(lead) === 1 ? lead * 1.08 : lead, was = pull; pull += (goal - pull) * (1 - Math.exp(-dt * (over ? 9 : 6))); speed = dt ? (pull - was) / dt : 0;
   const fade = (/** @type {number} */ v, /** @type {number} */ long) => Math.max(0, v - dt / long); kick = Math.sign(kick) * fade(Math.abs(kick), 0.4); hop = fade(hop, 0.45); croak = fade(croak, 0.7);
   const want = s.phase === "running" ? 1 : 0; tension += (want - tension) * (1 - Math.exp(-dt * 5));
   const slack = over ? smooth((overT - (side ? 0.3 : 0.1)) / 0.45) : 0;
@@ -296,7 +297,23 @@ export function draw(g, w, h, top, bot, t, dt, s, calm) {
   // The names, last, so that nothing covers them.
   const size = clamp(9.5 * k, 14, 20);
   tags = tags.filter((x) => (x.age += dt) < 2.1);
-  const mineTag = tags.some((x) => x.slot === 0 && x.side === own);
-  if (own && !mineTag && !(over && bot - top < 300)) { const a = teams[own][0], arc = a.q > 0 && a.q < 1; if (!arc) label(g, "You", a.x - (own === "left" ? 1 : -1) * (a.q ? 4 : 14) * k, Math.max(top + size, a.y - 106 * k - size * 0.6), size, PAPER, w); }
-  for (const x of tags) { const a = teams[x.side][Math.min(x.slot, n - 1)], up = calm ? 0 : (1 - Math.exp(-x.age * 5)) * 7 * k; g.globalAlpha = clamp((2.1 - x.age) * 3); label(g, x.text, a.x - (x.side === "left" ? 1 : -1) * 14 * k, Math.max(top + size, a.y - 102 * k - size * 0.6 - up - (x.slot % 2) * size * 1.75), size, x.side === "left" ? TEAM.left : TEAM.right, w); g.globalAlpha = 1; }
+  for (const x of tags) if (!x.wide) hang(g, x, size, p);
+  if (own && !tags.some((x) => x.mine && x.side === own) && !(over && bot - top < 300)) { const a = teams[own][0], arc = a.q > 0 && a.q < 1; if (!arc) label(g, "You", a.x - (own === "left" ? 1 : -1) * (a.q ? 4 : 14) * k, Math.max(top + size, a.y - 106 * k - size * 0.6), size, PAPER, w); }
+  for (const x of tags) { const up = calm ? 0 : (1 - Math.exp(-x.age * 5)) * 7 * k; g.globalAlpha = clamp((2.1 - x.age) * 3); label(g, x.text, x.x, Math.max(top + size, x.y - up), size, x.side === "left" ? TEAM.left : TEAM.right, w); g.globalAlpha = 1; }
+}
+
+/** Finds a free place for a new name: over its animal, then in a row above, then next to it, then lower. Many moves can come at once, and each name is seen.
+ * If all is full, the name goes over the oldest one. @param {G} g @param {Tag} tag @param {number} size @param {Plan} p */
+function hang(g, tag, size, { w, top, k, n, cx, feet }) {
+  g.font = `700 ${size}px ${FONT}`; const wideOf = (/** @type {string} */ s) => Math.min(w - 12, g.measureText(s).width + size), inside = (/** @type {number} */ x, /** @type {number} */ wide) => clamp(x, wide / 2 + 6, w - wide / 2 - 6);
+  const over = (/** @type {Side} */ side, /** @type {number} */ slot) => { const a = teams[side][Math.min(slot, n - 1)]; return { x: a.x - (side === "left" ? 1 : -1) * 14 * k, y: Math.max(top + size, a.y - 102 * k - size * 0.6) }; };
+  const high = size * 1.75, out = tag.side === "left" ? -1 : 1, at = over(tag.side, tag.slot), wide = wideOf(tag.text), others = tags.filter((o) => o.wide);
+  const taken = others.map((o) => ({ x: inside(o.x, o.wide), y: o.y, wide: o.wide })); if (own && !tag.mine) { const you = over(own, 0), long = wideOf("You"); taken.push({ x: inside(you.x, long), y: you.y, wide: long }); }
+  const up = Math.floor((at.y - top - size) / high), down = Math.floor((feet - at.y) / high), above = [...Array(up + 1).keys()], all = [...above, ...Array.from({ length: Math.max(0, down) }, (_, i) => -1 - i)];
+  if (!tag.mine && tag.slot % 2 && up) above.push(...above.splice(0, 1)); // every other animal has its name one row higher
+  for (const [rows, home] of /** @type {[number[], boolean][]} */ ([[above, true], [all, true], [all, false]])) for (let far = 0; far < (home ? w / 2 : w); far += 12) for (const shift of far ? [out * far, -out * far] : [0]) for (const row of rows) {
+    const x = at.x + shift, y = at.y - row * high; if (far && (x !== inside(x, wide) || home && (x - cx) * out < wide / 2)) continue; // in the window, and on the side of the team while it has room
+    if (taken.every((o) => Math.abs(o.x - inside(x, wide)) >= (o.wide + wide) / 2 + 3 || Math.abs(o.y - y) >= high * 0.94)) { Object.assign(tag, { x, y, wide }); return; }
+  }
+  const old = others.filter((o) => o.side === tag.side && o.age > 0.3).sort((a, b) => b.age - a.age)[0]; Object.assign(tag, old ? { x: old.x, y: old.y, wide } : { ...at, wide }); if (old) old.age = 9;
 }

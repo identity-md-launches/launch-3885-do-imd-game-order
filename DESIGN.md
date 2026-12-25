@@ -19,7 +19,7 @@ Primitives and roles are custom properties in `:root` of `game.css`. Components 
 | Role | Value | Use |
 |---|---|---|
 | `--page` | `--sky-200` `#cde8e2` | page behind the canvas, near the sky at the top |
-| `--bed` | `--brown-700` `#4a3423` | the soil under the buttons. `scenes.js` paints the same value on the canvas, because the bottom bar has no background of its own |
+| `--bed` | `--brown-700` `#4a3423` | the soil under the buttons: the background of `.bottom`, which starts 6px lower so the grass stays free. `scenes.js` paints the same value on the canvas |
 | `--paper` | `--cream-100` `#fff6df` | board, end panel, Swap button |
 | `--paper-worn` | `--cream-300` `#ecdcb6` | empty track, resting buttons, hover of Swap |
 | `--text`, `--edge` | `--brown-900` `#35241a` | text on sky, paper and team colours; borders. The same value is `INK` in `animals.js` |
@@ -44,9 +44,9 @@ One family: Grandstander, a variable font (weights 100 to 900) in `fonts/grandst
 | `--small` | 15px | wins, "seconds left", how the round stands, players, the text next to Swap |
 | `--body` | 17px | what to do now, Mute, Swap, "Next round in a moment" |
 | `--button` | 20px | the two moves, team names, the second line of the end panel |
-| `--name` | 26px | the title, "You won!" |
+| `--name` | 26px | the title, "You won!"; who won and the seconds in low windows |
 | `--clock` | 34px | the seconds |
-| `--banner` | 44 to 72px | who won |
+| `--banner` | 44 to 72px | who won, when the garden is high enough |
 
 All sizes are in `rem`. Weights: 600 for text, 800 for names, numbers and buttons, 900 for the banner. Numbers that change have `tabular-nums`. Lines that can wrap have `text-wrap: balance`. All text is in sentence case.
 
@@ -58,10 +58,16 @@ All sizes are in `rem`. Weights: 600 for text, 800 for names, numbers and button
 |---|---|---|
 | narrow (default) | name and Mute, then the board | what to do, two buttons side by side, Swap |
 | from 56rem wide | name, board, Mute in one row | button, words and Swap, button |
-| from 38rem wide and at most 30rem high | one row, the board has two short lines | as wide, with lower buttons |
-| the same, at most 48rem wide | team faces and the word "Mute" are hidden (the button keeps its name) | the same |
+| from 38rem wide and at most 30rem high | one row, the board has two short lines | as wide, with buttons of 64px |
+| the same, at most 48rem wide | the title takes two lines, team faces and the word "Mute" are hidden (the button keeps its name) | narrower buttons |
+| below 38rem wide and at most 30rem high | one row, the title takes two lines, the track is under the clock, no faces | as narrow, with buttons of 48px and gaps of 4px |
+| the same, below 30rem wide | name and Mute, then the low board | the same |
 | at most 23.5rem wide | the board is a little tighter | smaller arrows and padding in the buttons |
 | at most 21rem wide | team faces are hidden | the label of a button can take two lines |
+
+The end panel lies over the sky of a high garden. In windows of at most 38rem high (below 56rem wide) and in all windows of at most 30rem high it is small and stands in the flow between top and bottom, so it cannot cover the two moves. If there is no room at all, `.top` gives way and the panel goes over the board.
+
+`#todo` keeps two lines free (three from 56 to 64rem wide) wherever its longest text needs them, and centres a shorter one. So the edge of the garden stands still when the words change.
 
 The garden adapts by itself. `game.js` measures the free space between `.board` and `.bottom`, and `lay()` in `scenes.js` gets the scale from it: 3, 4 or 5 animals in a team, as big as they fit. The house and the tree get smaller when the sky is low, so the title stays on the sky. A kite fills the high sky of a phone.
 
@@ -75,11 +81,11 @@ Round and a little uneven. Radius: board 18px, end panel 24px, moves 22px, small
 
 ## Components
 
-- **Move button** (`.pull`, `#left`, `#right`): team colour, arrow on the outer side, at least 64px high. States: ready; hover a little lighter; pressed `scale(.96)`; focus a 3px ring; resting (`aria-disabled="true"`) the colour goes and fills again from the outer edge (`.filling`). It rests while `state.ready` is false. It uses `aria-disabled` and not `disabled`, so the focus of a keyboard player stays.
+- **Move button** (`.pull`, `#left`, `#right`): team colour, arrow on the outer side, 76px high, 92px in wide windows, 64 or 48px in low ones. States: ready; hover a little lighter; pressed `scale(.96)`; focus a 3px ring; resting (`aria-disabled="true"`) the colour goes and fills again from the outer edge (`.filling`). It rests while `state.ready` is false, before the first state, and until the arcade answers a press (at most `ANSWER_MS`); it fills only while `state.ready` is false. It uses `aria-disabled` and not `disabled`, so the focus of a keyboard player stays.
 - **Small button** (`.plain`, `#mute`, `#swap`): at least 44px high. Mute has no surface and changes its word and icon. Swap has a paper surface.
-- **Board** (`.board`): teams with wins, clock, track, how the round stands, players. The track is decoration for the text under it; `--pull` from -1 to 1 moves it.
-- **End panel** (`.end`, `.on`, `.yours`): who won, what it means for this player, and that the next round comes. `.yours` adds the gold strip.
-- **Name label** (`label()` in `scenes.js`): paper with ink. Team colour for a pull that happens now, cream for "You".
+- **Board** (`.board`): teams with wins, clock, track, how the round stands, players. The track is decoration for the text under it; `--pull` from -1 to 1 moves it, always from `left` and `right`, also after the round.
+- **End panel** (`.end`, `.on`, `.yours`): who won, what it means for this player, and that the next round comes. `.yours` adds the gold strip. In a low garden it has one or two short lines.
+- **Name label** (`label()` in `scenes.js`): paper with ink. Team colour for a pull that happens now, cream for "You". Each move has its own label for 2.1 seconds; `hang()` finds a free place for it: over the animal, a row higher, next to it, then lower.
 - **Animals** (`CATS`, `DOGS`, `body()`, `arms()`): one coat object for each animal, one pose object for each picture. The pose has lean, tug, cheer, mud, blink and sway.
 - **News** (`#news`, `role="status"`): start, change of the lead and result for screen readers. The board itself is not live, because it changes all the time.
 

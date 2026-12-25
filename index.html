@@ -5,8 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cats vs Dogs: tug of war over a muddy puddle</title>
 <script>
-// The settings of this game. kind: tug, boss, fires, boat or last. size: 0 quick, 1 normal, 2 long rounds.
+// The settings of this game: a tug of war with quick rounds.
 window.SETTINGS = { kind: "tug", size: 0 };
+// arcade.js reads kind and size from the address first. This page is one game, so they go before arcade.js loads. The rest of the address stays.
+{
+  const at = new URL(location.href);
+  if (at.searchParams.has("kind") || at.searchParams.has("size")) { at.searchParams.delete("kind"); at.searchParams.delete("size"); history.replaceState(history.state, "", at); }
+}
 </script>
 <meta name="description" content="Cats pull on the left, dogs pull on the right. Pick a side, pull the flag over its line, and drop the other team in the mud.">
 <meta name="theme-color" content="#cde8e2">
@@ -39,11 +44,11 @@ window.SETTINGS = { kind: "tug", size: 0 };
   </div>
   <div class="end" id="end"><h2 id="endWho"></h2><p id="endYou"></p><p id="endNext">Next round in a moment</p></div>
   <div class="bottom" id="bottom">
-    <p id="todo">Pick a side and pull. The first pull starts the round.</p>
-    <button class="pull" id="left" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500L4.500 12l6.500 6.500"/></svg><span>Pull for cats</span></button>
-    <button class="pull" id="right" type="button"><span>Pull for dogs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></button>
+    <p id="todo">Waiting for the arcade…</p>
+    <button class="pull" id="left" type="button" aria-disabled="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500L4.500 12l6.500 6.500"/></svg><span>Pull for cats</span></button>
+    <button class="pull" id="right" type="button" aria-disabled="true"><span>Pull for dogs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></button>
     <div class="more">
-      <p id="practice">Practice round with computer players</p>
+      <p id="practice" hidden>Practice round with computer players</p>
       <div id="swapRow" hidden><button class="plain" id="swap" type="button">Swap</button><p>0.75% of each swap goes into the prize pot.</p></div>
     </div>
   </div>
