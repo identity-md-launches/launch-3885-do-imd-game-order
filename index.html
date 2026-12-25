@@ -2,75 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hook games</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cats vs Dogs: tug of war over a muddy puddle</title>
 <script>
 // The settings of this game. kind: tug, boss, fires, boat or last. size: 0 quick, 1 normal, 2 long rounds.
 window.SETTINGS = { kind: "tug", size: 0 };
 </script>
-<style>
-  :root { --ink: #fdf6e3; --shade: #0d1b2ab8; --left: #ff8a5c; --right: #58c4dd; font: 600 18px/1.35 "Trebuchet MS", "Avenir Next", Verdana, sans-serif; color: var(--ink); }
-  * { box-sizing: border-box; margin: 0; } html, body { height: 100%; overflow: hidden; background: #16263a; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
-  header, footer { position: fixed; left: 0; right: 0; display: flex; gap: 12px; align-items: center; padding: 14px 18px; pointer-events: none; } header > *, footer > * { pointer-events: auto; }
-  header { top: 0; justify-content: space-between; align-items: flex-start; } #title { font-size: 24px; } #todo { max-width: 34ch; text-shadow: 0 1px 6px #0008; } .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .chips > * { background: var(--shade); border: 0; border-radius: 99px; padding: 7px 14px; color: inherit; font: inherit; font-size: 16px; } button { cursor: pointer; } #time { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 62px; text-align: center; }
-  footer { bottom: 0; justify-content: center; gap: 16px; padding-bottom: 20px; } .go { flex: 1; max-width: 340px; border: 0; border-radius: 22px; padding: 20px 12px; font: inherit; font-size: 23px; color: #10202e; background: var(--left); box-shadow: 0 7px 0 #0005; transition: transform .08s, opacity .15s; } #right { background: var(--right); }
-  .go:active { transform: translateY(5px); box-shadow: 0 2px 0 #0005; } .go[disabled] { opacity: .45; cursor: default; } .go:focus-visible, .chips button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  #end { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; pointer-events: none; opacity: 0; transform: scale(.94); transition: .25s; text-shadow: 0 3px 16px #000a; } #end.on { opacity: 1; transform: none; } #end b { font-size: clamp(38px, 9vw, 76px); line-height: 1; } #end p { font-size: 21px; }
-  #pot { font-size: 14px; } [hidden] { display: none !important; }
-  @media (max-width: 620px) { header { padding: 10px 12px; } #title { font-size: 19px; } #todo { font-size: 15px; } .chips > * { font-size: 14px; padding: 6px 11px; } .go { font-size: 19px; padding: 18px 8px; } }
-</style>
+<meta name="description" content="Cats pull on the left, dogs pull on the right. Pick a side, pull the flag over its line, and drop the other team in the mud.">
+<meta name="theme-color" content="#cde8e2">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cats vs Dogs">
+<meta property="og:description" content="A quick tug of war over a muddy puddle. Everybody pulls in the same round.">
+<meta property="og:image" content="./cover.webp">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="800">
+<meta property="og:image:alt" content="Cats and dogs in a garden pull a rope over a muddy puddle.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/grandstander-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./game.css">
 </head>
 <body>
-<canvas id="view"></canvas>
-<header>
-  <div><h1 id="title"></h1><p id="todo" role="status"></p></div>
-  <div class="chips"><span id="time">–</span><span id="people"></span><button id="swap" title="0.75% of each swap goes into the prize pot.">Swap</button><button id="mute" aria-pressed="false">Sound on</button></div>
-</header>
-<div id="end" role="status"><b></b><p></p></div>
-<footer><button class="go" id="left"></button><button class="go" id="right"></button></footer>
-<script type="module">
-import { move, settings, subscribe, swap } from "./arcade.js";
-import { PLAYS } from "./engine.js";
-import { draw, event } from "./scenes.js";
-
-const $ = (id) => document.getElementById(id), { kind, size } = settings, most = PLAYS[kind].most[size];
-const WORDS = {
-  tug: { left: "Pull left", right: "Pull right", todo: "Choose a side and pull. The flag must cross your line, or be on your side when time runs out.", won: { left: "Left wins", right: "Right wins", none: "A draw" } },
-  boss: { left: "Hit left", right: "Hit right", todo: "Hit the side without the shield. The other side heals the boss.", won: { all: "The boss is down", none: "The boss got away" } },
-  fires: { left: "Feed left", right: "Feed right", todo: "Keep both fires burning until sunrise.", won: { all: "Sunrise", none: "A fire went out" } },
-  boat: { left: "Lean left", right: "Lean right", todo: "The wave pushes. Lean against it until the harbour.", won: { all: "Safe in the harbour", none: "The boat tipped over" } },
-  last: { left: "Take the crown", right: "Take the crown", todo: "Take the crown. Have it when the clock runs out.", won: { last: "The crown stays", none: "Nobody" } },
-}[kind];
-let state = null, seen = 0, over = 0, sound = null, muted = false;
-const beep = (f, long = 0.09, type = "triangle", vol = 0.12) => { if (!sound || muted) return; const o = sound.createOscillator(), g = sound.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, sound.currentTime); g.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + long); o.connect(g).connect(sound.destination); o.start(); o.stop(sound.currentTime + long); };
-document.title = $("title").textContent = PLAYS[kind].name; $("left").textContent = WORDS.left; $("right").textContent = WORDS.right; $("right").hidden = kind === "last";
-const press = (side) => { sound ??= new AudioContext(); if (!state?.ready) return; move(side); beep(side === "left" ? 330 : 440); };
-for (const side of ["left", "right"]) $(side).onclick = () => press(side);
-addEventListener("keydown", (e) => { const side = { ArrowLeft: "left", ArrowRight: "right", " ": kind === "last" ? "left" : null }[e.key]; if (side && !e.repeat) { e.preventDefault(); press(kind === "last" ? "left" : side); } });
-$("swap").onclick = swap; $("mute").onclick = () => { muted = !muted; $("mute").textContent = muted ? "Sound off" : "Sound on"; $("mute").setAttribute("aria-pressed", muted); };
-
-subscribe((s) => {
-  // New moves of everybody, also of this player, since the last state.
-  const key = (f) => `${f.who}${f.side}`, old = state?.feed ?? [];
-  if (state) for (let i = 0; i < s.feed.length && !(old.length && s.feed.slice(i).map(key).join() === old.slice(0, s.feed.length - i).map(key).join()); i++) { event(s.feed[i], i); if (i === 0) beep(s.feed[0].side === "left" ? 220 : 262, 0.05, "sine", 0.05); }
-  state = s;
-  $("time").textContent = s.seconds ?? "–"; $("people").textContent = s.players === 1 ? "1 player" : `${s.players} players`; $("swap").hidden = !s.arcade;
-  $("todo").textContent = s.phase === "waiting" ? `${WORDS.todo} Your move starts the round.` : WORDS.todo;
-  for (const side of ["left", "right"]) $(side).disabled = !s.ready;
-  if (s.phase === "over" && over !== s.round) { over = s.round; for (const [i, f] of (s.won === "none" ? [220, 175] : [392, 494, 587]).entries()) setTimeout(() => beep(f, 0.22), i * 130); }
-  $("end").className = s.phase === "over" ? "on" : "";
-  if (s.phase === "over") { $("end").children[0].textContent = s.won === "last" ? `${s.holder ?? "Nobody"} ${s.holder === "You" ? "win" : "wins"}` : WORDS.won[s.won]; $("end").children[1].textContent = s.youWon ? "You won! The next round comes." : "The next round comes."; }
-});
-const ctx = $("view").getContext("2d");
-(function frame(t) {
-  const c = ctx.canvas, scale = Math.min(2, devicePixelRatio), w = innerWidth, h = innerHeight;
-  if (c.width !== Math.round(w * scale) || c.height !== Math.round(h * scale)) { c.width = Math.round(w * scale); c.height = Math.round(h * scale); }
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  if (state) draw(ctx, w, h, t / 1000, state, kind, most);
-  requestAnimationFrame(frame);
-})(0);
-</script>
+<canvas id="view" role="img" aria-label="A garden. Cats on the left and dogs on the right pull a rope over a muddy puddle."></canvas>
+<main>
+  <div class="top">
+    <h1>Cats vs Dogs</h1>
+    <section class="board" id="board" aria-label="The round">
+      <p class="team cats"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4l7 5a14 14 0 0 1 8 0l7-5 1 13c0 7-5 11-12 11S4 24 4 17z"/><path class="line" d="M11 16v2M21 16v2M13.500 22q1.250 1.500 2.500 0 1.250 1.500 2.500 0"/></svg><b>Cats</b><span id="catsWon">0 wins</span></p>
+      <p class="clock"><b id="time">60</b><span id="timeWord">seconds</span></p>
+      <p class="team dogs"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 6q7-3 14 0 6-1 7 5 0 7-4 9-2 8-10 8T6 20q-4-2-4-9 1-6 7-5z"/><path class="line" d="M11 14v2M21 14v2M13.500 20h5l-2.500 2.500zM16 22.500v2"/></svg><b>Dogs</b><span id="dogsWon">0 wins</span></p>
+      <div class="track" id="track" aria-hidden="true"><i class="pulled"></i><i class="flag"></i></div>
+      <p id="stand">The rope is even</p>
+      <p id="people">0 players</p>
+    </section>
+    <button class="plain" id="mute" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg><span id="muteWord">Mute</span></button>
+  </div>
+  <div class="end" id="end"><h2 id="endWho"></h2><p id="endYou"></p><p id="endNext">Next round in a moment</p></div>
+  <div class="bottom" id="bottom">
+    <p id="todo">Pick a side and pull. The first pull starts the round.</p>
+    <button class="pull" id="left" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5.500L4.500 12l6.500 6.500"/></svg><span>Pull for cats</span></button>
+    <button class="pull" id="right" type="button"><span>Pull for dogs</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></button>
+    <div class="more">
+      <p id="practice">Practice round with computer players</p>
+      <div id="swapRow" hidden><button class="plain" id="swap" type="button">Swap</button><p>0.75% of each swap goes into the prize pot.</p></div>
+    </div>
+  </div>
+</main>
+<p class="quiet" id="news" role="status"></p>
+<noscript><p class="noscript">This game needs JavaScript. Turn it on and load the page again.</p></noscript>
+<script type="module" src="./game.js"></script>
 </body>
 </html>

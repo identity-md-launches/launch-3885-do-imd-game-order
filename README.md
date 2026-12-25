@@ -1,45 +1,62 @@
-# Hook games
+# Cats vs Dogs
 
-One plain page with the five games of Do It For IMD that are only a Uniswap v4 hook. A new game starts from this page and gets a world of its own.
+A quick tug of war in a garden. Cats pull on the left and dogs pull on the right, over a muddy puddle. The losers fall in.
 
-Everybody plays the same round together. There are two moves, left and right. In the arcade a left move stands for a buy and a right move for a sell in the
-game's own pool. The arcade makes the swaps, counts the moves, runs the rules and sends the state. The page only draws the state and sends the player's moves.
+Many people play the same round together. A round takes at most 60 seconds. The flag must go 10 steps to your side to cross your line, or be on your side when time runs out. The rope slips one step back to the middle every four seconds. A win counts for you from three pulls for your team.
 
-| kind | Game | left | right |
-|---|---|---|---|
-| `tug` | Tug of war: two teams pull a rope | pulls the flag to the left | pulls it to the right |
-| `boss` | Boss fight: all against one boss | hits the left side | hits the right side |
-| `fires` | Two fires: keep both burning until sunrise | feeds the left fire | feeds the right fire |
-| `boat` | Wobbly boat: balance it until the harbour | leans to the left | leans to the right |
-| `last` | Last one standing: have the crown when time runs out | takes the crown | takes the crown |
+- Press **Pull for cats** or **Pull for dogs**, or use the left and right arrow keys. Your paws rest two seconds after each pull.
+- **Mute** turns the sound off. There is no sound before the first click, tap or key.
+- Do It For IMD, the arcade around the game, counts the moves and runs the rules. Without it the game plays a practice round with computer players.
+
+## Install, preview and rebuild
+
+There is nothing to install: the game has no packages, so there is no `package.json` and no lockfile. You need Node 20 or newer to rebuild it.
+
+```sh
+node build.mjs                                  # checks the paths and writes dist/
+node build.mjs --check                          # fails when dist/ is not the same as the source
+python3 -m http.server 8000 --directory dist    # then open http://localhost:8000
+npx -p typescript@7 tsc -p tsconfig.json        # optional: checks the types in the JSDoc comments
+```
+
+`dist/` is the finished website. It is static, all its paths are relative, and it works in any folder of any host. After a change to a file here, run `node build.mjs` and commit `dist/` too.
 
 ## Files
 
-- `index.html`: the settings (`kind`, `size`), the buttons, the words and the sounds. `?kind=boat&size=1` shows another game while you work.
-- `scenes.js`: the pictures. Replace them with the world of your game.
-- `arcade.js`: talks to the arcade, or runs a practice round with computer players when there is no arcade. Keep it as it is.
-- `engine.js`: the rules. Keep it as it is, because the arcade counts with the same rules.
+| File | What it does |
+|---|---|
+| `index.html` | the settings (`kind: "tug"`, `size: 0`) and the page |
+| `game.css` | colours, type sizes and layouts. `DESIGN.md` explains them |
+| `game.js` | the board, the words, the buttons and the keys |
+| `scenes.js` | the garden: background, rope, flag, puddle, falls, names |
+| `animals.js` | the five cats and five dogs, drawn from paths |
+| `sound.js` | all sounds, made in code |
+| `arcade.js` | talks to the arcade, or runs a practice round. Keep it as it is |
+| `engine.js` | the rules. Keep it as it is, because the arcade counts with the same rules |
+| `build.mjs` | writes `dist/` |
+| `cover.webp` | 1280x800 picture of the game in play, for the arcade's list |
+| `fonts/` | Grandstander, a font under the SIL Open Font License (`fonts/OFL.txt`) |
 
-`python3 -m http.server` in this folder, then open http://localhost:8000. There is no build step.
+`VALIDATION.md` has the checks that ran, and what was not checked.
 
 ## The state
 
-`subscribe(fn)` gives it, about four times a second and after every move.
+`subscribe(fn)` in `arcade.js` gives the state, about four times a second and after every move. `move("left")` and `move("right")` send a move. `swap()` opens the arcade's swap window. The page only draws the state. It never counts moves, time or winners.
 
-| Field | Meaning |
-|---|---|
-| `phase` | `waiting` (the first move starts the round), `running`, or `over` for six seconds |
-| `round`, `players` | the number of the round, and how many people moved in it |
-| `ready` | the player may move now. There are two seconds between two moves |
-| `left`, `right` | 0 to 1. `tug`: how far the flag is on each side, 1 is over the line. `boss`: hearts left, both the same. `fires`: how big each fire is. `boat`: how far it leans to each side, 1 tips it over |
-| `aim` | `boss`: the side that is open now. `boat`: the side that the wave comes from. Otherwise null |
-| `seconds` | until the round ends by itself, or null |
-| `holder` | `last`: the name of the one who has the crown |
-| `won` | after a round: `left` or `right` (that team), `all`, `last`, or `none` when it is lost or a draw |
-| `youWon`, `yourSide`, `yourMoves` | this player's part in the round |
-| `score` | how many rounds ended with each `won` |
-| `feed` | the last eight moves, newest first: `who`, `side`, and `real` when it was a swap with own coins |
-| `pot` | tokens that the arcade can still give to winners, or null |
-| `arcade` | false in practice |
+| Field | Meaning | In this game |
+|---|---|---|
+| `phase` | `waiting` (the first move starts the round), `running`, or `over` for six seconds | the words, the pose of the animals, the end panel |
+| `round`, `players` | the number of the round, and how many people moved in it | the board |
+| `ready` | the player may move now. There are two seconds between two moves | the buttons rest while it is false |
+| `left`, `right` | 0 to 1: how far the flag is on each side. 1 is over the line | the rope, the flag, the track and "Cats lead: 3 of 10 steps" |
+| `seconds` | until the round ends by itself, or null | the clock, and a tick for each of the last five seconds |
+| `won` | after a round: `left`, `right`, or `none` for a draw | who falls into the puddle |
+| `youWon`, `yourSide`, `yourMoves` | this player's part in the round | "You won!", the "You" label, what to do now |
+| `score` | how many rounds ended with each `won` | the wins of each team |
+| `feed` | the last eight moves, newest first: `who`, `side`, and `real` when it was a swap with own coins | an animal pulls, with a name and a sound |
+| `pot` | tokens that the arcade can still give to winners, or null | not shown, because the arcade shows it |
+| `arcade` | false in practice | the Swap button and its text are hidden while it is false |
 
-MIT, see `LICENSE`.
+`aim` and `holder` belong to other games and are always null here.
+
+MIT, see `LICENSE`. The font has its own license, see `fonts/OFL.txt`.
